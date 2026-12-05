@@ -15,7 +15,7 @@ import { pillarFor } from '../content/pillars.ts';
 import { addDays, dayOfWeek, isPostDay, parseDay, pretty, today } from '../dates.ts';
 import { overrides, posts } from '../db.ts';
 import { configuredPublishers, publishers } from '../publish/index.ts';
-import type { Theme } from '../types.ts';
+import type { Layout, Palette } from '../types.ts';
 import { commands } from './commands.ts';
 import { Engine } from './engine.ts';
 import { PILLAR_LABEL, tweakModal } from './ui.ts';
@@ -130,9 +130,10 @@ export function createBot() {
       case 'idea': {
         const topic = i.options.getString('topic', true);
         const facts = i.options.getString('facts') ?? undefined;
-        const theme = (i.options.getString('theme') as Theme | null) ?? undefined;
+        const palette = (i.options.getString('colour') as Palette | null) ?? undefined;
+        const layout = (i.options.getString('layout') as Layout | null) ?? undefined;
         await i.reply({ content: `💡 On it. The draft will open in a new thread.`, flags: MessageFlags.Ephemeral });
-        await engine.start(today(), 'idea', { pillar: 'custom', topic, facts, preferTheme: theme });
+        await engine.start(today(), 'idea', { pillar: 'custom', topic, facts, prefer: { palette, layout } });
         return;
       }
       case 'override': {

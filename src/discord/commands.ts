@@ -9,7 +9,25 @@ export const commands = [
       o.setName('facts').setDescription('Numbers or details it may quote (times, fares, dates). Nothing else is quoted as fact').setMaxLength(1500),
     )
     .addStringOption((o) =>
-      o.setName('theme').setDescription('Card look').addChoices({ name: 'Daylight (light)', value: 'daylight' }, { name: 'Obsidian (dark)', value: 'obsidian' }),
+      o
+        .setName('colour')
+        .setDescription('Colour mood (leave out to let it vary)')
+        .addChoices(
+          { name: 'Paper (warm light)', value: 'paper' },
+          { name: 'Ink (near-black)', value: 'ink' },
+          { name: 'Orange (brand)', value: 'orange' },
+          { name: 'Dusk (dark, orange glow)', value: 'dusk' },
+        ),
+    )
+    .addStringOption((o) =>
+      o
+        .setName('layout')
+        .setDescription('Layout (leave out to let it vary)')
+        .addChoices(
+          { name: 'Photo', value: 'photo' },
+          { name: 'Big statement', value: 'statement' },
+          { name: 'Numbered steps', value: 'steps' },
+        ),
     ),
   new SlashCommandBuilder()
     .setName('override')

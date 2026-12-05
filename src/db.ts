@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
-import type { Brief, Draft } from './types.ts';
+import type { Brief, CardSpec, Draft } from './types.ts';
 
 mkdirSync(dirname(config.dbPath), { recursive: true });
 const db = new DatabaseSync(config.dbPath);
@@ -111,12 +111,15 @@ export const posts = {
       id,
     );
   },
-  /** Headlines of recent posts, so the generator does not repeat itself. */
-  recentHeadlines(limit = 12): string[] {
+  /**
+   * The latest card of recent other posts, newest first, so the next one differs in look and
+   * angle. Published posts first matter most, but drafts count too: they were seen.
+   */
+  recentCards(excludeId: number, limit = 8): CardSpec[] {
     const rows = db
-      .prepare("SELECT draft_json FROM posts WHERE draft_json IS NOT NULL ORDER BY id DESC LIMIT ?")
-      .all(limit) as Row[];
-    return rows.map((r) => (JSON.parse(String(r.draft_json)) as Draft).card.headline);
+      .prepare("SELECT draft_json FROM posts WHERE draft_json IS NOT NULL AND id != ? AND status != 'skipped' ORDER BY id DESC LIMIT ?")
+      .all(excludeId, limit) as Row[];
+    return rows.map((r) => (JSON.parse(String(r.draft_json)) as Draft).card);
   },
 };
 

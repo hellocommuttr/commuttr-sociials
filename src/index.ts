@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import cron from 'node-cron';
 import { config } from './config.ts';
 import { isPostDay, nowMinutes, today } from './dates.ts';
@@ -34,6 +35,15 @@ client.once('clientReady', async () => {
       `Posting to: ${on.length ? on.join(', ') : 'nowhere yet (approve gives you the copy)'}${config.dryRun ? ' [DRY RUN]' : ''}`,
   );
 });
+
+// A health endpoint, for hosts that check a port (Azure App Service). The bot itself needs none.
+if (process.env.PORT) {
+  createServer((_req, res) => {
+    const up = client.isReady();
+    res.writeHead(up ? 200 : 503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ discord: up ? 'connected' : 'connecting', dryRun: config.dryRun }));
+  }).listen(Number(process.env.PORT));
+}
 
 async function shutdown() {
   await closeRenderer().catch(() => {});

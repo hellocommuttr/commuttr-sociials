@@ -75,7 +75,7 @@ export class Engine {
       await t.sendTyping().catch(() => {});
       const feedback = note ? [...post.feedback, note] : post.feedback;
       posts.update(postId, { feedback, status: 'drafting' });
-      const draft = await generateDraft(post.brief, feedback, post.draft, posts.recentHeadlines());
+      const draft = await generateDraft(post.brief, feedback, post.draft, posts.recentCards(post.id), `post-${post.id}-v${post.version + 1}`);
       const png = await renderCard(draft.card);
 
       await this.disableButtons(post);

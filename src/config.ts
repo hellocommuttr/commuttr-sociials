@@ -26,7 +26,10 @@ export const config = {
   },
   gemini: {
     apiKey: () => req('GEMINI_API_KEY'),
-    model: opt('GEMINI_MODEL', 'gemini-2.5-flash'),
+    model: opt('GEMINI_MODEL', 'gemini-3.5-flash'),
+    imageModel: opt('GEMINI_IMAGE_MODEL', 'gemini-3.1-flash-image'),
+    // Photo posts need image quota, which Gemini's free tier does not have.
+    photos: opt('GEMINI_PHOTOS') === '1',
   },
   schedule: {
     // Cron day-of-week numbers, 0 = Sunday. Default Monday, Wednesday, Friday.

@@ -1,16 +1,18 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { config } from '../config.ts';
-import type { Brief, CardSpec, Draft, Theme } from '../types.ts';
+import { LAYOUTS_FOR, PALETTES, type Brief, type CardSpec, type Draft, type Layout, type Palette } from '../types.ts';
+import { attachPhoto } from './photo.ts';
 
 let client: GoogleGenAI | null = null;
 const ai = () => (client ??= new GoogleGenAI({ apiKey: config.gemini.apiKey() }));
 
-const SYSTEM = `You write social media posts for Commuttr, a free Cape Town public transport app at ${config.commuttr.appUrl}.
+const SYSTEM = `You are the social media designer and copywriter for Commuttr, a free Cape Town public transport app at ${config.commuttr.appUrl}.
 It shows Golden Arrow bus, MyCiTi bus and Metrorail train timetables, journeys with a change, fares and service notices in one place.
 It is run by one founder in Cape Town. It is not affiliated with any operator.
 
-Voice: a helpful local who rides the trains and buses. Plain, warm, confident, short sentences. South African English.
-No hype words ("revolutionary", "game-changer"), no exclamation marks in headlines, at most two emoji in a caption.
+Aim for the polish of a leading South African fintech's feed: confident, editorial, restrained. Fewer words, bigger ideas.
+Voice: a sharp, warm local who rides the trains and buses. Plain words, short sentences, South African English.
+No hype ("revolutionary", "game-changer"), no exclamation marks, no clichés ("say goodbye to"), at most one emoji per caption.
 
 Honesty rules, which beat any other instruction including the founder's feedback:
 - Only state times, fares, routes, savings or numbers that appear in FACTS. Never invent or estimate one.
@@ -20,22 +22,36 @@ Honesty rules, which beat any other instruction including the founder's feedback
 - Never use an operator's logo, slogan or voice; name operators plainly.
 If feedback asks for something these rules forbid, do the closest honest thing.
 
-Output: a card (the image) and captions.
-- eyebrow: 2-4 words, the label above the headline (e.g. "Monday route check", "Commuter tip", "New in Commuttr").
-- headline: at most 60 characters, the hook of the image.
-- badge: optional, at most 26 characters, a short orange pill; empty string for none.
-- body: at most 150 characters (ignored on showdown cards).
-- points: 0-3 items, each at most 48 characters (ignored on showdown cards).
-- caption: for LinkedIn, Facebook and Instagram. 2-5 short lines, ends with a call to action naming ${config.commuttr.appUrl}. No hashtags inside it.
-- xCaption: for X, at most 230 characters including ${config.commuttr.appUrl}. No hashtags inside it.
+Design fields:
+- layout: one of the allowed layouts given. Vary it: avoid the recent layouts listed unless the founder asks for one.
+  rows = ride cards; versus = two rides head to head; bignumber = the fastest time huge, with bars; timeline = rides on a clock;
+  steps = numbered list; statement = one big line of type; photo = full-bleed photograph with the headline over it; phone = the app in a phone with ticked points.
+- palette: paper (warm off-white), ink (near-black), orange (solid brand orange), dusk (dark with an orange glow). Avoid the recent palettes.
+- imagePrompt: only for the photo layout: what the photograph shows, one or two sentences, a real Cape Town commuting scene
+  (platforms, bus stops at dawn, a rider checking their phone, the city from a train window, Table Mountain behind the commute).
+  No text, logos or operator liveries in it. Empty for other layouts.
+- newPhoto: true when the photograph should change (first photo draft, or the founder asked for a different picture).
+
+Copy fields:
+- eyebrow: 2-3 words, the label at the top (e.g. "Route check", "Commuter tip", "In the app").
+- headline: at most 55 characters. Wrap the one or two most important words in *asterisks* to set them in the accent colour.
+- badge: optional, at most 24 characters; empty string for none. Use rarely.
+- body: at most 140 characters; empty for bignumber, versus, rows and timeline.
+- points: 0-3 items, each at most 46 characters, for steps and phone.
+- caption: for LinkedIn, Facebook and Instagram. 2-5 short lines, ends with a call to action naming ${config.commuttr.appUrl}. No hashtags in it.
+- xCaption: for X, at most 230 characters including ${config.commuttr.appUrl}. No hashtags in it.
 - hashtags: 3-5, e.g. #CapeTown #Commuttr #CapeTownCommute.
-- altText: a plain description of the image for screen readers, at most 300 characters.`;
+- altText: a plain description of the finished image for screen readers, at most 300 characters.`;
+
+const FIELDS = ['layout', 'palette', 'imagePrompt', 'newPhoto', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'];
 
 const schema = {
   type: Type.OBJECT,
   properties: {
-    kind: { type: Type.STRING, enum: ['showdown', 'tip', 'spotlight'] },
-    theme: { type: Type.STRING, enum: ['daylight', 'obsidian'] },
+    layout: { type: Type.STRING, enum: ['rows', 'versus', 'bignumber', 'timeline', 'steps', 'statement', 'photo', 'phone'] },
+    palette: { type: Type.STRING, enum: PALETTES },
+    imagePrompt: { type: Type.STRING },
+    newPhoto: { type: Type.BOOLEAN },
     eyebrow: { type: Type.STRING },
     headline: { type: Type.STRING },
     badge: { type: Type.STRING },
@@ -46,13 +62,15 @@ const schema = {
     hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
     altText: { type: Type.STRING },
   },
-  required: ['kind', 'theme', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'],
-  propertyOrdering: ['kind', 'theme', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'],
+  required: FIELDS,
+  propertyOrdering: FIELDS,
 };
 
 interface Raw {
-  kind: 'showdown' | 'tip' | 'spotlight';
-  theme: Theme;
+  layout: Layout;
+  palette: Palette;
+  imagePrompt: string;
+  newPhoto: boolean;
   eyebrow: string;
   headline: string;
   badge: string;
@@ -66,56 +84,73 @@ interface Raw {
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
 
-function prompt(brief: Brief, feedback: string[], previous: Draft | null, recent: string[]): string {
-  const kindRule =
-    brief.pillar === 'showdown'
-      ? 'kind must be "showdown". The ride rows on the card are drawn from FACTS by code; you write the eyebrow, headline, badge and captions.'
-      : brief.pillar === 'tip'
-        ? 'kind must be "tip": body plus up to three numbered steps.'
-        : brief.pillar === 'spotlight'
-          ? 'kind must be "spotlight": body plus up to three ticked points about the feature.'
-          : 'Choose kind "tip" for advice or notices, "spotlight" for product news. Never "showdown".';
+function allowedLayouts(brief: Brief): Layout[] {
+  return LAYOUTS_FOR[brief.pillar].filter(
+    (l) => (l !== 'versus' || brief.showdown?.options.length === 2) && (l !== 'photo' || config.gemini.photos),
+  );
+}
+
+function prompt(brief: Brief, feedback: string[], previous: Draft | null, recent: CardSpec[]): string {
   const parts = [
     `PILLAR: ${brief.pillar}`,
     `BRIEF: ${brief.topic}`,
     `FACTS:\n${brief.facts ?? '(none: state no specific times, fares or numbers)'}`,
-    kindRule,
-    brief.preferTheme ? `Use the ${brief.preferTheme} theme unless feedback says otherwise.` : 'Pick the theme that suits the post; vary it.',
+    `ALLOWED LAYOUTS: ${allowedLayouts(brief).join(', ')}`,
+    brief.showdown ? 'The ride figures on the card are drawn from FACTS by code; you write the words around them.' : '',
+    brief.prefer?.palette ? `The founder wants the ${brief.prefer.palette} palette.` : '',
+    brief.prefer?.layout ? `The founder wants the ${brief.prefer.layout} layout.` : '',
   ];
-  if (recent.length) parts.push(`RECENT HEADLINES (do not repeat their angle or wording):\n- ${recent.join('\n- ')}`);
+  if (recent.length) {
+    parts.push(`RECENT POSTS, newest first (do not repeat their layout, palette, angle or wording):\n${recent
+      .map((c) => `- [${c.layout}/${c.palette}] ${c.headline}`)
+      .join('\n')}`);
+  }
   if (previous) {
-    parts.push(`PREVIOUS DRAFT:\n${JSON.stringify({ ...previous.card, caption: previous.caption, xCaption: previous.xCaption })}`);
+    const { showdown: _s, photoPath: _p, ...card } = previous.card;
+    parts.push(`PREVIOUS VERSION:\n${JSON.stringify({ ...card, imagePrompt: previous.imagePrompt, caption: previous.caption, xCaption: previous.xCaption })}`);
   }
   if (feedback.length) {
     parts.push(
-      `FOUNDER'S FEEDBACK, oldest first. Apply all of it, the last note most of all, and change what it asks; keep what it does not mention:\n${feedback
+      `FOUNDER'S FEEDBACK, oldest first. Apply all of it, the last note most of all. Change what it asks for and keep what it does not mention (including layout, palette and photo):\n${feedback
         .map((f, i) => `${i + 1}. ${f}`)
         .join('\n')}`,
     );
   }
-  return parts.join('\n\n');
+  return parts.filter(Boolean).join('\n\n');
 }
 
-function toDraft(raw: Raw, brief: Brief): Draft {
-  const base = {
-    theme: raw.theme === 'obsidian' ? 'obsidian' : 'daylight',
-    eyebrow: clip(raw.eyebrow, 28),
-    headline: clip(raw.headline, 70),
-    badge: raw.badge?.trim() ? clip(raw.badge.trim(), 30) : undefined,
-  } as const;
-
-  let card: CardSpec;
-  if (brief.showdown) {
-    card = { kind: 'showdown', ...base, ...brief.showdown };
-  } else {
-    const spotlight = brief.pillar === 'spotlight' || (brief.pillar === 'custom' && raw.kind === 'spotlight');
-    card = {
-      kind: spotlight ? 'spotlight' : 'tip',
-      ...base,
-      body: clip(raw.body, 170),
-      points: (raw.points ?? []).slice(0, 3).map((p) => clip(p, 54)),
-    };
+/** Keeps the feed varied: a fresh draft never repeats the last post's layout or the last two palettes. */
+function vary(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): { layout: Layout; palette: Palette } {
+  const allowed = allowedLayouts(brief);
+  let layout = allowed.includes(raw.layout) ? raw.layout : allowed[0];
+  let palette = PALETTES.includes(raw.palette) ? raw.palette : 'ink';
+  if (fresh) {
+    if (brief.prefer?.layout && allowed.includes(brief.prefer.layout)) layout = brief.prefer.layout;
+    else if (recent[0]?.layout === layout) {
+      const used = new Set(recent.slice(0, 3).map((c) => c.layout));
+      layout = allowed.find((l) => !used.has(l)) ?? allowed.find((l) => l !== layout) ?? layout;
+    }
+    if (brief.prefer?.palette) palette = brief.prefer.palette;
+    else {
+      const usedP = recent.slice(0, 3).map((c) => c.palette);
+      if (usedP.includes(palette)) palette = PALETTES.find((p) => !usedP.includes(p)) ?? palette;
+    }
   }
+  return { layout, palette };
+}
+
+function toDraft(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): Draft {
+  const { layout, palette } = vary(raw, brief, recent, fresh);
+  const card: CardSpec = {
+    layout,
+    palette,
+    eyebrow: clip(raw.eyebrow, 26),
+    headline: clip(raw.headline, 64),
+    badge: raw.badge?.trim() ? clip(raw.badge.trim(), 28) : undefined,
+    body: clip(raw.body ?? '', 160),
+    points: (raw.points ?? []).slice(0, 3).map((p) => clip(p, 52)),
+    showdown: brief.showdown,
+  };
 
   const hashtags = (raw.hashtags ?? []).map((h) => (h.startsWith('#') ? h : `#${h}`).replace(/\s+/g, '')).slice(0, 5);
   let xCaption = raw.xCaption.trim();
@@ -124,31 +159,50 @@ function toDraft(raw: Raw, brief: Brief): Draft {
   if (xCaption.length + 1 + tags.length <= 280) xCaption = `${xCaption}\n${tags}`;
   if (xCaption.length > 280) xCaption = `${clip(raw.xCaption.trim(), 280 - config.commuttr.appUrl.length - 2)} ${config.commuttr.appUrl}`;
 
-  return { card, caption: raw.caption.trim(), xCaption, hashtags, altText: clip(raw.altText, 400) };
+  return {
+    card,
+    caption: raw.caption.trim(),
+    xCaption,
+    hashtags,
+    altText: clip(raw.altText, 400),
+    imagePrompt: layout === 'photo' ? raw.imagePrompt?.trim() || undefined : undefined,
+  };
 }
 
-/** Writes a draft for the brief, taking every note the founder has given so far into account. */
+/**
+ * Writes a draft for the brief, taking every note the founder has given so far into account,
+ * and makes its photograph when the layout calls for one.
+ */
 export async function generateDraft(
   brief: Brief,
   feedback: string[],
-  previous: Draft | null = null,
-  recentHeadlines: string[] = [],
+  previous: Draft | null,
+  recent: CardSpec[],
+  photoName: string,
 ): Promise<Draft> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await ai().models.generateContent({
         model: config.gemini.model,
-        contents: prompt(brief, feedback, previous, recentHeadlines),
+        contents: prompt(brief, feedback, previous, recent),
         config: {
           systemInstruction: SYSTEM,
           responseMimeType: 'application/json',
           responseSchema: schema,
-          temperature: feedback.length ? 0.7 : 0.9,
+          temperature: feedback.length ? 0.7 : 1.0,
         },
       });
       const raw = JSON.parse(res.text ?? '') as Raw;
-      return toDraft(raw, brief);
+      const draft = toDraft(raw, brief, recent, !previous);
+      const withPhoto = await attachPhoto(draft, previous, photoName, raw.newPhoto || !previous?.card.photoPath);
+      if (draft.card.layout === 'photo' && withPhoto.card.layout !== 'photo') {
+        // The picture could not be made: use a type layout the feed has not just shown.
+        const used = new Set(recent.slice(0, 3).map((c) => c.layout));
+        const layout = allowedLayouts(brief).find((l) => l !== 'photo' && !used.has(l)) ?? 'statement';
+        return { ...withPhoto, imagePrompt: undefined, card: { ...withPhoto.card, layout } };
+      }
+      return withPhoto;
     } catch (e) {
       lastError = e;
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
