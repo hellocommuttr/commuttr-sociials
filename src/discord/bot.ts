@@ -29,11 +29,14 @@ export function createBot() {
     partials: [Partials.Channel],
   });
   const engine = new Engine(client);
-  const isOwner = (id: string) => id === config.discord.ownerId();
+  let ownerId = config.discord.ownerId;
+  const isOwner = (id: string) => id === ownerId;
 
   client.once(Events.ClientReady, async (c) => {
-    await c.application.commands.set(commands, config.discord.guildId());
-    console.log(`Discord: signed in as ${c.user.tag}; commands registered`);
+    const guild = await c.guilds.fetch(config.discord.guildId());
+    if (!ownerId) ownerId = guild.ownerId;
+    await c.application.commands.set(commands, guild.id);
+    console.log(`Discord: signed in as ${c.user.tag} in "${guild.name}"; commands registered; approver ${ownerId}`);
   });
 
   client.on(Events.InteractionCreate, async (i: Interaction) => {

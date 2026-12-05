@@ -21,8 +21,8 @@ export const config = {
     appId: () => req('DISCORD_APP_ID'),
     guildId: () => req('DISCORD_GUILD_ID'),
     channelId: () => req('DISCORD_CHANNEL_ID'),
-    // Only this person's clicks and replies count. Anyone else in the server is ignored.
-    ownerId: () => req('DISCORD_OWNER_ID'),
+    // Only this person's clicks and replies count. Blank means the server's owner.
+    ownerId: opt('DISCORD_OWNER_ID'),
   },
   gemini: {
     apiKey: () => req('GEMINI_API_KEY'),

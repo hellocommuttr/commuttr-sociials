@@ -39,7 +39,7 @@ honest thing instead.
   the next version comes back with all your notes applied. Reply `approve`, `post it` or `ship it` to publish.
 - **Buttons:** ✅ Approve & publish · ✏️ Tweak (a note box) · 🔁 Fresh angle (start over) · Skip.
 - If a platform fails, the others still post and a **Retry the failed ones** button appears.
-- Only `DISCORD_OWNER_ID` can approve, tweak or run commands.
+- Only the server's owner (or `DISCORD_OWNER_ID`, if set) can approve, tweak or run commands.
 
 | Command | Does |
 |---|---|
