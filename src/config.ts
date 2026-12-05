@@ -27,9 +27,12 @@ export const config = {
   gemini: {
     apiKey: () => req('GEMINI_API_KEY'),
     model: opt('GEMINI_MODEL', 'gemini-3.5-flash'),
-    imageModel: opt('GEMINI_IMAGE_MODEL', 'gemini-3.1-flash-image'),
-    // Photo posts need image quota, which Gemini's free tier does not have.
-    photos: opt('GEMINI_PHOTOS') === '1',
+  },
+  photos: {
+    // Real photographs only, never generated. Free key at pexels.com/api.
+    pexelsKey: opt('PEXELS_API_KEY'),
+    // The founder's own photos (jpg/png/webp), preferred when they fit.
+    dir: opt('PHOTOS_DIR', resolve(process.cwd(), 'photos')),
   },
   schedule: {
     // Cron day-of-week numbers, 0 = Sunday. Default Monday, Wednesday, Friday.

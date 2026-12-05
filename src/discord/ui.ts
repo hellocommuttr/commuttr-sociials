@@ -37,6 +37,7 @@ export function draftMessage(post: Post, png: Buffer) {
       { name: 'X', value: d.xCaption.slice(0, 1024) },
       { name: 'Hashtags', value: d.hashtags.join(' ') || '—', inline: true },
       { name: 'Look', value: `${d.card.layout} · ${d.card.palette}`, inline: true },
+      ...(d.card.photoId ? [{ name: 'Photo', value: (d.card.photoCredit ?? 'Your own photo') + (d.card.photoId.startsWith('pexels:') ? ` · pexels.com/photo/${d.card.photoId.slice(7)}` : ''), inline: true }] : []),
     )
     .setImage(`attachment://${file.name}`)
     .setFooter({ text: 'Approve to post everywhere · Tweak, or just reply in this thread with what to change' });
@@ -62,7 +63,7 @@ export function tweakModal(post: Post) {
         new TextInputBuilder()
           .setCustomId('note')
           .setLabel('Your note')
-          .setPlaceholder('e.g. orange look, use a photo of a platform, shorter caption, lead with the time saved')
+          .setPlaceholder('e.g. orange look, a different photo, a photo of someone at a bus stop, shorter caption, lead with the time saved')
           .setStyle(TextInputStyle.Paragraph)
           .setRequired(true)
           .setMaxLength(1000),

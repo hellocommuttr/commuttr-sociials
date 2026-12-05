@@ -1,6 +1,7 @@
 import { AttachmentBuilder, type Client, type TextChannel, type ThreadChannel } from 'discord.js';
 import { config } from '../config.ts';
 import { generateDraft } from '../content/generate.ts';
+import { markPhotoUsed } from '../content/photos.ts';
 import { pillarFor, scheduledBrief } from '../content/pillars.ts';
 import { dayOfWeek, isPostDay } from '../dates.ts';
 import { overrides, posts, type Post } from '../db.ts';
@@ -75,7 +76,7 @@ export class Engine {
       await t.sendTyping().catch(() => {});
       const feedback = note ? [...post.feedback, note] : post.feedback;
       posts.update(postId, { feedback, status: 'drafting' });
-      const draft = await generateDraft(post.brief, feedback, post.draft, posts.recentCards(post.id), `post-${post.id}-v${post.version + 1}`);
+      const draft = await generateDraft(post.brief, feedback, post.draft, posts.recentCards(post.id));
       const png = await renderCard(draft.card);
 
       await this.disableButtons(post);
@@ -129,6 +130,7 @@ export class Engine {
       const merged = onlyPlatforms ? [...post.results.filter((r) => !onlyPlatforms.includes(r.platform)), ...results] : results;
       const failed = merged.filter((r) => !r.ok);
       posts.update(postId, { results: merged, status: failed.length ? 'failed' : 'published' });
+      if (!config.dryRun && merged.some((r) => r.ok)) markPhotoUsed(d.card);
       post = posts.get(postId)!;
 
       await t.send({ content: resultsText(results, config.dryRun), components: failed.length ? [retryButton(postId)] : [] });

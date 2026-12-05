@@ -24,7 +24,8 @@ export const commands = [
         .setName('layout')
         .setDescription('Layout (leave out to let it vary)')
         .addChoices(
-          { name: 'Photo', value: 'photo' },
+          { name: 'Full photo', value: 'photo' },
+          { name: 'Photo and words', value: 'split' },
           { name: 'Big statement', value: 'statement' },
           { name: 'Numbered steps', value: 'steps' },
         ),

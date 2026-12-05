@@ -14,15 +14,16 @@ export type Layout =
   | 'steps' // tip / spotlight: numbered list
   | 'statement' // any: one big line of type
   | 'photo' // any: full-bleed photograph, type over it
+  | 'split' // any: a real photograph on top, the words (or the rides) below
   | 'phone'; // spotlight: the app in a phone frame
 
 export type Pillar = 'showdown' | 'tip' | 'spotlight' | 'custom';
 
 export const LAYOUTS_FOR: Record<Pillar, Layout[]> = {
-  showdown: ['rows', 'versus', 'bignumber', 'timeline'],
-  tip: ['steps', 'photo', 'statement'],
-  spotlight: ['phone', 'photo', 'statement', 'steps'],
-  custom: ['photo', 'statement', 'steps'],
+  showdown: ['rows', 'versus', 'bignumber', 'timeline', 'split'],
+  tip: ['steps', 'photo', 'split', 'statement'],
+  spotlight: ['phone', 'photo', 'split', 'statement', 'steps'],
+  custom: ['photo', 'split', 'statement', 'steps'],
 };
 
 /** One way to make the trip, as the Commuttr planner reported it. Never written by the model. */
@@ -54,7 +55,9 @@ export interface CardSpec {
   body: string;
   points: string[];
   showdown?: ShowdownData; // drawn by code from the planner, never by the model
-  photoPath?: string; // the generated photograph, for the photo layout
+  photoPath?: string; // a real photograph (the founder's own or Pexels), for photo and split
+  photoId?: string; // "own:file.jpg" or "pexels:123", so a photo is never posted twice
+  photoCredit?: string; // "Photo: Name / Pexels"
 }
 
 export interface Draft {
@@ -63,7 +66,7 @@ export interface Draft {
   xCaption: string; // X, 280 characters with the link
   hashtags: string[];
   altText: string;
-  imagePrompt?: string; // what the photograph shows, kept so a tweak can keep or change it
+  photoSearch?: string; // what the photo search looked for, kept so a tweak can keep or change it
 }
 
 /** What the generator is given to write about. */

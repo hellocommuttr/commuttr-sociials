@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { config } from '../config.ts';
 import { LAYOUTS_FOR, PALETTES, type Brief, type CardSpec, type Draft, type Layout, type Palette } from '../types.ts';
-import { attachPhoto } from './photo.ts';
+import { attachPhoto, isPhotoLayout, photosAvailable } from './photos.ts';
 
 let client: GoogleGenAI | null = null;
 const ai = () => (client ??= new GoogleGenAI({ apiKey: config.gemini.apiKey() }));
@@ -10,7 +10,7 @@ const SYSTEM = `You are the social media designer and copywriter for Commuttr, a
 It shows Golden Arrow bus, MyCiTi bus and Metrorail train timetables, journeys with a change, fares and service notices in one place.
 It is run by one founder in Cape Town. It is not affiliated with any operator.
 
-Aim for the polish of a leading South African fintech's feed: confident, editorial, restrained. Fewer words, bigger ideas.
+Aim for the polish of a leading South African fintech's feed: bold poster headlines, real people, confident and editorial. Fewer words, bigger ideas.
 Voice: a sharp, warm local who rides the trains and buses. Plain words, short sentences, South African English.
 No hype ("revolutionary", "game-changer"), no exclamation marks, no clichés ("say goodbye to"), at most one emoji per caption.
 
@@ -25,16 +25,20 @@ If feedback asks for something these rules forbid, do the closest honest thing.
 Design fields:
 - layout: one of the allowed layouts given. Vary it: avoid the recent layouts listed unless the founder asks for one.
   rows = ride cards; versus = two rides head to head; bignumber = the fastest time huge, with bars; timeline = rides on a clock;
-  steps = numbered list; statement = one big line of type; photo = full-bleed photograph with the headline over it; phone = the app in a phone with ticked points.
+  steps = numbered list; statement = one big line of type; photo = full-bleed photograph with the headline over it;
+  split = a photograph on top with the words (or, for a showdown, the rides) below; phone = the app in a phone with ticked points.
+  Photos are real photographs of real people, found by search, never generated: they give the feed its human side.
 - palette: paper (warm off-white), ink (near-black), orange (solid brand orange), dusk (dark with an orange glow). Avoid the recent palettes.
-- imagePrompt: only for the photo layout: what the photograph shows, one or two sentences, a real Cape Town commuting scene
-  (platforms, bus stops at dawn, a rider checking their phone, the city from a train window, Table Mountain behind the commute).
-  No text, logos or operator liveries in it. Empty for other layouts.
-- newPhoto: true when the photograph should change (first photo draft, or the founder asked for a different picture).
+- photoSearch: only for photo and split: a 2-5 word stock-photo search for a real person in an everyday commuting moment that fits
+  the post, e.g. "woman waiting bus stop", "man reading phone train", "commuters walking city morning", "student bus window".
+  Always about people. Empty for other layouts.
+- newPhoto: true when the photograph should change (the founder asked for a different picture, or the subject changed).
 
 Copy fields:
 - eyebrow: 2-3 words, the label at the top (e.g. "Route check", "Commuter tip", "In the app").
-- headline: at most 55 characters. Wrap the one or two most important words in *asterisks* to set them in the accent colour.
+- headline: at most 55 characters, set in heavy capitals like a poster. Break it into 2-4 short lines with " / ", 1-3 words a line,
+  breaking where you would pause (e.g. "Missed it? / Know your / *next two.*"). Wrap the one or two most important words in *asterisks*
+  to set them in the accent colour.
 - badge: optional, at most 24 characters; empty string for none. Use rarely.
 - body: at most 140 characters; empty for bignumber, versus, rows and timeline.
 - points: 0-3 items, each at most 46 characters, for steps and phone.
@@ -43,14 +47,14 @@ Copy fields:
 - hashtags: 3-5, e.g. #CapeTown #Commuttr #CapeTownCommute.
 - altText: a plain description of the finished image for screen readers, at most 300 characters.`;
 
-const FIELDS = ['layout', 'palette', 'imagePrompt', 'newPhoto', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'];
+const FIELDS = ['layout', 'palette', 'photoSearch', 'newPhoto', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'];
 
 const schema = {
   type: Type.OBJECT,
   properties: {
-    layout: { type: Type.STRING, enum: ['rows', 'versus', 'bignumber', 'timeline', 'steps', 'statement', 'photo', 'phone'] },
+    layout: { type: Type.STRING, enum: ['rows', 'versus', 'bignumber', 'timeline', 'steps', 'statement', 'photo', 'split', 'phone'] },
     palette: { type: Type.STRING, enum: PALETTES },
-    imagePrompt: { type: Type.STRING },
+    photoSearch: { type: Type.STRING },
     newPhoto: { type: Type.BOOLEAN },
     eyebrow: { type: Type.STRING },
     headline: { type: Type.STRING },
@@ -69,7 +73,7 @@ const schema = {
 interface Raw {
   layout: Layout;
   palette: Palette;
-  imagePrompt: string;
+  photoSearch: string;
   newPhoto: boolean;
   eyebrow: string;
   headline: string;
@@ -86,7 +90,7 @@ const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)
 
 function allowedLayouts(brief: Brief): Layout[] {
   return LAYOUTS_FOR[brief.pillar].filter(
-    (l) => (l !== 'versus' || brief.showdown?.options.length === 2) && (l !== 'photo' || config.gemini.photos),
+    (l) => (l !== 'versus' || brief.showdown?.options.length === 2) && (!isPhotoLayout(l) || photosAvailable()),
   );
 }
 
@@ -106,8 +110,8 @@ function prompt(brief: Brief, feedback: string[], previous: Draft | null, recent
       .join('\n')}`);
   }
   if (previous) {
-    const { showdown: _s, photoPath: _p, ...card } = previous.card;
-    parts.push(`PREVIOUS VERSION:\n${JSON.stringify({ ...card, imagePrompt: previous.imagePrompt, caption: previous.caption, xCaption: previous.xCaption })}`);
+    const { showdown: _s, photoPath: _p, photoId: _i, ...card } = previous.card;
+    parts.push(`PREVIOUS VERSION:\n${JSON.stringify({ ...card, photoSearch: previous.photoSearch, caption: previous.caption, xCaption: previous.xCaption })}`);
   }
   if (feedback.length) {
     parts.push(
@@ -125,9 +129,13 @@ function vary(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): { lay
   let layout = allowed.includes(raw.layout) ? raw.layout : allowed[0];
   let palette = PALETTES.includes(raw.palette) ? raw.palette : 'ink';
   if (fresh) {
+    const used = new Set(recent.slice(0, 3).map((c) => c.layout));
+    const photoLayouts = allowed.filter(isPhotoLayout);
     if (brief.prefer?.layout && allowed.includes(brief.prefer.layout)) layout = brief.prefer.layout;
-    else if (recent[0]?.layout === layout) {
-      const used = new Set(recent.slice(0, 3).map((c) => c.layout));
+    else if (photoLayouts.length && !isPhotoLayout(layout) && !(recent[0] && isPhotoLayout(recent[0].layout))) {
+      // A real person in at least every other post.
+      layout = photoLayouts.find((l) => !used.has(l)) ?? photoLayouts.find((l) => l !== recent[0]?.layout) ?? photoLayouts[0];
+    } else if (recent[0]?.layout === layout) {
       layout = allowed.find((l) => !used.has(l)) ?? allowed.find((l) => l !== layout) ?? layout;
     }
     if (brief.prefer?.palette) palette = brief.prefer.palette;
@@ -165,20 +173,19 @@ function toDraft(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): Dr
     xCaption,
     hashtags,
     altText: clip(raw.altText, 400),
-    imagePrompt: layout === 'photo' ? raw.imagePrompt?.trim() || undefined : undefined,
+    photoSearch: isPhotoLayout(layout) ? raw.photoSearch?.trim() || undefined : undefined,
   };
 }
 
 /**
  * Writes a draft for the brief, taking every note the founder has given so far into account,
- * and makes its photograph when the layout calls for one.
+ * and finds its real photograph when the layout calls for one.
  */
 export async function generateDraft(
   brief: Brief,
   feedback: string[],
   previous: Draft | null,
   recent: CardSpec[],
-  photoName: string,
 ): Promise<Draft> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -195,12 +202,12 @@ export async function generateDraft(
       });
       const raw = JSON.parse(res.text ?? '') as Raw;
       const draft = toDraft(raw, brief, recent, !previous);
-      const withPhoto = await attachPhoto(draft, previous, photoName, raw.newPhoto || !previous?.card.photoPath);
-      if (draft.card.layout === 'photo' && withPhoto.card.layout !== 'photo') {
-        // The picture could not be made: use a type layout the feed has not just shown.
+      const withPhoto = await attachPhoto(draft, previous, raw.newPhoto || !previous?.card.photoPath, recent);
+      if (isPhotoLayout(withPhoto.card.layout) && !withPhoto.card.photoPath) {
+        // No real photo fitted: use a type layout the feed has not just shown, rather than a poor picture.
         const used = new Set(recent.slice(0, 3).map((c) => c.layout));
-        const layout = allowedLayouts(brief).find((l) => l !== 'photo' && !used.has(l)) ?? 'statement';
-        return { ...withPhoto, imagePrompt: undefined, card: { ...withPhoto.card, layout } };
+        const layout = allowedLayouts(brief).find((l) => !isPhotoLayout(l) && !used.has(l)) ?? allowedLayouts(brief).find((l) => !isPhotoLayout(l)) ?? 'statement';
+        return { ...withPhoto, photoSearch: undefined, card: { ...withPhoto.card, layout } };
       }
       return withPhoto;
     } catch (e) {
