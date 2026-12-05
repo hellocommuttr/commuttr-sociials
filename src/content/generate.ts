@@ -111,7 +111,7 @@ function prompt(brief: Brief, feedback: string[], previous: Draft | null, recent
   }
   if (previous) {
     const { showdown: _s, photoPath: _p, photoId: _i, ...card } = previous.card;
-    parts.push(`PREVIOUS VERSION:\n${JSON.stringify({ ...card, photoSearch: previous.photoSearch, caption: previous.caption, xCaption: previous.xCaption })}`);
+    parts.push(`PREVIOUS VERSION:\n${JSON.stringify({ ...card, photoSearch: previous.photoSearch, caption: bareCaption(previous), xCaption: previous.xCaption })}`);
   }
   if (feedback.length) {
     parts.push(
@@ -177,6 +177,26 @@ function toDraft(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): Dr
   };
 }
 
+const SMALL_PRINT = '\n\n';
+
+/** Takes the lines finishCaption added back off, so the model never sees or repeats them. */
+function bareCaption(d: Draft): string {
+  const lines = d.caption.split('\n');
+  while (lines.length && (lines.at(-1) === d.card.showdown?.footnote || lines.at(-1)!.startsWith('📷') || !lines.at(-1)!.trim())) lines.pop();
+  return lines.join('\n');
+}
+
+/**
+ * The cards carry no small print, so the caption does: the showdown's timetable note and the
+ * photographer's credit, each once.
+ */
+function finishCaption(d: Draft): Draft {
+  const extra = [d.card.showdown?.footnote, d.card.photoCredit ? `📷 ${d.card.photoCredit}` : undefined].filter(
+    (x): x is string => Boolean(x) && !d.caption.includes(x as string),
+  );
+  return extra.length ? { ...d, caption: `${d.caption}${SMALL_PRINT}${extra.join('\n')}` } : d;
+}
+
 /**
  * Writes a draft for the brief, taking every note the founder has given so far into account,
  * and finds its real photograph when the layout calls for one.
@@ -207,9 +227,9 @@ export async function generateDraft(
         // No real photo fitted: use a type layout the feed has not just shown, rather than a poor picture.
         const used = new Set(recent.slice(0, 3).map((c) => c.layout));
         const layout = allowedLayouts(brief).find((l) => !isPhotoLayout(l) && !used.has(l)) ?? allowedLayouts(brief).find((l) => !isPhotoLayout(l)) ?? 'statement';
-        return { ...withPhoto, photoSearch: undefined, card: { ...withPhoto.card, layout } };
+        return finishCaption({ ...withPhoto, photoSearch: undefined, card: { ...withPhoto.card, layout } });
       }
-      return withPhoto;
+      return finishCaption(withPhoto);
     } catch (e) {
       lastError = e;
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));

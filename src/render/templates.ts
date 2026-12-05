@@ -80,10 +80,8 @@ const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
 
 interface ShellOpts {
   appUrl: string;
-  note?: string;
   photo?: string; // full-bleed photograph behind everything
   bgArt?: string;
-  footOverlay?: boolean; // the footer sits over a photo at the bottom of the card
 }
 
 function shell(card: CardSpec, c: Colours, body: string, opts: ShellOpts): string {
@@ -91,8 +89,6 @@ function shell(card: CardSpec, c: Colours, body: string, opts: ShellOpts): strin
   const text = onPhoto ? '#FFFFFF' : c.text;
   const muted = onPhoto ? 'rgba(255,255,255,0.82)' : c.muted;
   const accent = onPhoto ? brand.orange : c.accent;
-  const footText = onPhoto || opts.footOverlay ? '#FFFFFF' : text;
-  const footMuted = onPhoto || opts.footOverlay ? 'rgba(255,255,255,0.78)' : muted;
   const bg = onPhoto
     ? `linear-gradient(180deg, rgba(8,10,12,0.45) 0%, rgba(8,10,12,0) 20%, rgba(8,10,12,0) 46%, rgba(8,10,12,0.72) 72%, rgba(8,10,12,0.9) 100%), radial-gradient(90% 60% at 100% 100%, rgba(255,74,28,0.38), rgba(255,74,28,0) 70%), url('${opts.photo}') center/cover no-repeat`
     : c.bg;
@@ -107,8 +103,6 @@ body{background:${bg};color:${text};font-family:'Inter Tight','Segoe UI',Roboto,
 .mark{display:flex;align-items:center;gap:14px;font-family:Archivo,sans-serif;font-weight:800;font-stretch:105%;font-size:40px;letter-spacing:-0.035em}
 .logo{width:58px;height:58px;border-radius:17px;background:${brand.ink};display:flex;align-items:center;justify-content:center}
 .logo img{width:42px;height:42px}
-.eyebrow{font-family:Archivo,sans-serif;font-weight:700;font-stretch:100%;font-size:19px;letter-spacing:.16em;text-transform:uppercase;display:flex;align-items:center;gap:12px}
-.eyebrow::before{content:'';width:12px;height:12px;border-radius:9px;background:${accent}}
 h1,.display{font-family:Archivo,sans-serif;font-weight:900;font-stretch:96%;text-transform:uppercase;line-height:.88;letter-spacing:-0.035em;position:relative;z-index:2}
 .hl{color:${accent}}
 .badge{display:inline-block;align-self:flex-start;margin-top:28px;background:${accent};color:${onPhoto ? '#fff' : c.onAccent};font-family:Archivo,sans-serif;font-weight:800;font-size:24px;letter-spacing:.02em;text-transform:uppercase;padding:12px 22px;border-radius:999px;position:relative;z-index:2}
@@ -116,10 +110,6 @@ h1,.display{font-family:Archivo,sans-serif;font-weight:900;font-stretch:96%;text
 .body b{color:${text};font-weight:600}
 .muted{color:${muted}}
 .grow{flex:1;position:relative;z-index:2}
-.foot{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-top:30px;position:relative;z-index:3;color:${footText}}
-${opts.footOverlay ? '.foot{position:absolute;left:76px;right:76px;bottom:56px;margin:0}' : ''}
-.url{font-family:Archivo,sans-serif;font-weight:700;font-size:23px;letter-spacing:-0.01em}
-.note{font-size:17px;line-height:1.35;color:${footMuted};max-width:520px;text-align:right}
 .panel{background:${c.surface};color:${c.surfaceText};border:1.5px solid ${c.surfaceLine};border-radius:30px}
 .panel .muted{color:${c.surfaceMuted}}
 .tag{display:inline-block;background:${c.accent === '#FFFFFF' ? brand.ink : accent};color:#FFFFFF;font-family:Archivo,sans-serif;font-weight:800;font-size:15px;letter-spacing:.08em;text-transform:uppercase;padding:7px 13px;border-radius:999px;vertical-align:middle}
@@ -130,13 +120,8 @@ ${opts.bgArt ?? ''}
 <div class="frame">
   <div class="top">
     <div class="mark"><div class="logo"><img src="${logoDataUri}"></div>commuttr</div>
-    <div class="eyebrow">${esc(card.eyebrow)}</div>
   </div>
   ${body}
-  <div class="foot">
-    <div class="url">${esc(opts.appUrl)}</div>
-    ${opts.note ? `<div class="note">${esc(opts.note)}</div>` : ''}
-  </div>
 </div></body></html>`;
 }
 
@@ -303,29 +288,43 @@ function photo(card: CardSpec): string {
 function split(card: CardSpec, uri: string): string {
   const s = card.showdown;
   const shapeColour = card.palette === 'orange' ? brand.ink : brand.orange;
-  // Showdowns keep the person in view: the rides sit below the photo, not over it.
-  const pic = `<div style="position:relative;flex:1;min-height:${s ? 330 : 420}px;margin:${s ? 36 : 48}px -76px ${s ? 0 : -64}px">
+  // Showdowns set the rides straight onto the photo, like the figures on a poster.
+  const shade = s
+    ? 'linear-gradient(180deg, rgba(8,10,12,0) 22%, rgba(8,10,12,0.55) 52%, rgba(8,10,12,0.93) 100%)'
+    : 'linear-gradient(180deg, rgba(8,10,12,0) 70%, rgba(8,10,12,0.35) 100%)';
+  const pic = `<div style="position:relative;flex:1;min-height:420px;margin:${s ? 40 : 48}px -76px -64px">
       ${cShape(shapeColour, 'right:-230px;top:-215px', 560, 54)}
-      <div style="position:absolute;inset:0;border-top-left-radius:${s ? 240 : 340}px;overflow:hidden;background:url('${uri}') center 40%/cover no-repeat;filter:contrast(1.05) saturate(1.06)">
-        ${s ? '' : '<div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(8,10,12,0) 60%, rgba(8,10,12,0.72) 100%)"></div>'}
+      <div style="position:absolute;inset:0;border-top-left-radius:${s ? 280 : 340}px;overflow:hidden;background:url('${uri}') center 30%/cover no-repeat;filter:contrast(1.05) saturate(1.06)">
+        <div style="position:absolute;inset:0;background:${shade}"></div>
       </div>
+      ${s ? rideStats(s) : ''}
     </div>`;
-  return `<div style="margin-top:${s ? 56 : 64}px;max-width:${s ? 760 : 820}px">${head(card, s ? 70 : 96, '', true)}</div>
+  return `<div style="margin-top:${s ? 56 : 64}px;max-width:${s ? 800 : 820}px">${head(card, s ? 74 : 96, '', true)}</div>
     ${!s && card.body ? `<p class="body" style="max-width:700px;margin-top:30px">${esc(card.body)}</p>` : ''}
-    ${pic}
-    ${s ? rideList(card, s) : ''}`;
+    ${pic}`;
 }
 
-function rideList(card: CardSpec, s: ShowdownData): string {
-  const c = palettes[card.palette];
+/** Each ride as a poster figure: the minutes huge, the operator in capitals, the detail small. No boxes. */
+function rideStats(s: ShowdownData): string {
   const tags = tagsFor(s);
-  const ride = (o: RideOption, i: number) => `<div style="display:flex;align-items:center;gap:20px;padding:17px 0;${i ? `border-top:1.5px solid ${c.line}` : ''}">
-      <div class="hl" style="flex:none">${icon[o.mode](32)}</div>
-      <div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:600;letter-spacing:-0.02em">${esc(o.operator)} ${(tags.get(o) ?? []).map((t) => `<span class="tag">${t}</span>`).join(' ')}</div>
-        <div class="muted" style="font-size:19px;margin-top:3px">${esc(o.line)} · ${esc(o.departs)} → ${esc(o.arrives)} · ${esc(o.fareText)}</div></div>
-      <div class="num" style="font-size:50px;line-height:1">${o.minutes}<span style="font-size:19px;letter-spacing:0;font-weight:600"> MIN</span></div>
+  const n = s.options.length;
+  const big = n > 2 ? 150 : 200;
+  const col = (o: RideOption, i: number) => {
+    const t = tags.get(o) ?? [];
+    return `<div style="flex:1;min-width:0;${i ? 'padding-left:34px;border-left:1.5px solid rgba(255,255,255,0.22)' : ''}">
+      <div style="height:22px;font-family:Archivo,sans-serif;font-weight:800;font-size:16px;letter-spacing:.18em;text-transform:uppercase;color:${brand.orange}">${t.join(' · ')}</div>
+      <div style="display:flex;align-items:flex-end;gap:8px;margin-top:10px">
+        <div class="num" style="font-size:${big}px;font-weight:900;line-height:.78;color:${t.includes('Fastest') ? brand.orange : '#fff'}">${o.minutes}</div>
+        <div style="font-family:Archivo,sans-serif;font-weight:800;font-size:24px;letter-spacing:.04em;padding-bottom:4px">MIN</div>
+      </div>
+      <div style="font-family:Archivo,sans-serif;font-weight:800;font-stretch:96%;font-size:${n > 2 ? 26 : 30}px;letter-spacing:-0.01em;text-transform:uppercase;margin-top:26px;white-space:nowrap">${esc(o.operator)}</div>
+      <div style="font-size:18px;line-height:1.45;color:rgba(255,255,255,0.78);margin-top:6px">${esc(o.line)}<br>${esc(o.departs)} → ${esc(o.arrives)}<br>${esc(o.fareText)}</div>
     </div>`;
-  return `<div style="position:relative;z-index:2;padding-top:18px">${s.options.map(ride).join('')}</div>`;
+  };
+  return `<div style="position:absolute;left:76px;right:76px;bottom:68px;z-index:2;color:#fff">
+      <div style="font-family:Archivo,sans-serif;font-weight:700;font-size:16px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,0.72);margin-bottom:26px">${esc(s.from)} → ${esc(s.to)} · ${esc(s.dayLabel)}</div>
+      <div style="display:flex">${s.options.map(col).join('')}</div>
+    </div>`;
 }
 
 const photoUri = (path?: string) => {
@@ -377,25 +376,24 @@ function phone(card: CardSpec): string {
 export function cardHtml(card: CardSpec, appUrl: string): string {
   const c = palettes[card.palette];
   const s = card.showdown;
-  const note = s?.footnote;
   switch (card.layout) {
     case 'rows':
-      return shell(card, c, rows(card, s!), { appUrl, note, bgArt: rings(c, 'right:-330px;top:-260px', 980) });
+      return shell(card, c, rows(card, s!), { appUrl, bgArt: rings(c, 'right:-330px;top:-260px', 980) });
     case 'versus':
-      return shell(card, c, versus(card, s!), { appUrl, note, bgArt: rings(c, 'right:-430px;top:60px', 1000) });
+      return shell(card, c, versus(card, s!), { appUrl, bgArt: rings(c, 'right:-430px;top:60px', 1000) });
     case 'bignumber':
-      return shell(card, c, bignumber(card, s!), { appUrl, note, bgArt: rings(c, 'right:-360px;top:180px', 1000) });
+      return shell(card, c, bignumber(card, s!), { appUrl, bgArt: rings(c, 'right:-360px;top:180px', 1000) });
     case 'timeline':
-      return shell(card, c, timeline(card, s!), { appUrl, note, bgArt: rings(c, 'right:-380px;top:-320px', 960) });
+      return shell(card, c, timeline(card, s!), { appUrl, bgArt: rings(c, 'right:-380px;top:-320px', 960) });
     case 'photo': {
       const uri = photoUri(card.photoPath);
       if (!uri) return shell({ ...card, layout: 'statement' }, c, statement(card), { appUrl, bgArt: rings(c, 'right:-300px;bottom:-200px', 1100) });
-      return shell(card, c, photo(card), { appUrl, photo: uri, note: card.photoCredit });
+      return shell(card, c, photo(card), { appUrl, photo: uri });
     }
     case 'split': {
       const uri = photoUri(card.photoPath);
       if (!uri) return shell({ ...card, layout: 'statement' }, c, statement(card), { appUrl, bgArt: rings(c, 'right:-300px;bottom:-200px', 1100) });
-      return shell(card, c, split(card, uri), { appUrl, note: [s ? note : '', card.photoCredit ?? ''].filter(Boolean).join(' · '), footOverlay: !s });
+      return shell(card, c, split(card, uri), { appUrl });
     }
     case 'phone':
       return shell(card, c, phone(card), { appUrl, bgArt: rings(c, 'right:-420px;top:120px', 1100) });
