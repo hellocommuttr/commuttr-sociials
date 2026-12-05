@@ -1,0 +1,111 @@
+# Commuttr Socials
+
+Keeps Commuttr's social media alive without a social media team.
+
+Three mornings a week a draft lands in a private Discord channel: a branded 1080×1350 card and the
+captions to go with it. You approve it and it goes out to X, LinkedIn, Facebook and Instagram at once.
+If you don't like it, say what to change and a new version comes back, as many times as it takes.
+
+```
+ Mon / Wed / Fri 07:00 ─┐
+ /override any day ─────┼─▶ brief ─▶ Gemini writes ─▶ card rendered ─▶ Discord thread
+ /idea right now ───────┘   (real data                (HTML → PNG)       │
+                             from the planner)                           ├─ reply / ✏️ Tweak ─▶ v2, v3…
+                                                                         ├─ 🔁 Fresh angle
+                                                                         ├─ Skip
+                                                                         └─ ✅ Approve ─▶ X · LinkedIn · Facebook · Instagram
+```
+
+## What gets posted
+
+| Day | Pillar | Where the content comes from |
+|---|---|---|
+| Monday | **Route showdown** | The live Commuttr planner (`/api/plan`): the best weekday-morning ride per operator on a commuter corridor, rotating through `src/data/corridors.ts`. Times and fares on the card are drawn by code from the planner, never by the AI. |
+| Wednesday | **Commuter tip** | One of the angles in `TIP_ANGLES` (`src/content/pillars.ts`), rotating. |
+| Friday | **Product spotlight** | One of the real features in `FEATURES` (same file), rotating. Edit the list as you ship. |
+| Any day | **Your override** | `/override day:wed topic:…` replaces that day's post. On a day that isn't a post day, it adds one. |
+
+The AI is held to the app's own honesty rules: it may only quote numbers it was given, never states a
+Golden Arrow single-trip fare (there isn't a published one; the card says "No price available" exactly
+as the app does), never calls timetables "live", never invents a feature, and never uses operator logos.
+Those rules beat your feedback too: ask for "Save R33" against Golden Arrow and you'll get the closest
+honest thing instead.
+
+## In Discord
+
+- **Each post gets its own thread.** The line in the channel shows its state: drafting, waiting for
+  you, published, skipped.
+- **Reply in the thread** with anything ("dark theme", "shorter", "lead with the 20 minutes saved") and
+  the next version comes back with all your notes applied. Reply `approve`, `post it` or `ship it` to publish.
+- **Buttons:** ✅ Approve & publish · ✏️ Tweak (a note box) · 🔁 Fresh angle (start over) · Skip.
+- If a platform fails, the others still post and a **Retry the failed ones** button appears.
+- Only `DISCORD_OWNER_ID` can approve, tweak or run commands.
+
+| Command | Does |
+|---|---|
+| `/idea topic:… [facts:…] [theme:…]` | Draft a post about this now. Put any numbers it may quote in `facts`. |
+| `/override day:… topic:…` | Replace a day's post with your topic. `day` is `wed`, `friday`, `tomorrow` or `2026-12-09`. |
+| `/unoverride day:…` | Back to the usual post. |
+| `/queue` | The next two weeks. |
+| `/draft-now` | Draft today's post now (handy for testing). |
+| `/platforms` | Which accounts are connected, and whether DRY_RUN is on. |
+
+## Setup
+
+1. **Node 22.13+** (uses the built-in `node:sqlite`).
+2. `npm install` (also downloads Chromium for rendering).
+3. `cp .env.example .env` and fill it in. Discord and Gemini are required; each social platform is
+   optional and skipped until its keys are there. With none connected, approving still gives you the
+   final image and caption to post by hand.
+4. Discord bot: in the [developer portal](https://discord.com/developers/applications), the app's
+   **Bot** page needs **Message Content Intent** turned on (so thread replies count as feedback).
+   Invite it with the `bot` and `applications.commands` scopes and the permissions *View Channels,
+   Send Messages, Create Public Threads, Send Messages in Threads, Manage Threads, Embed Links,
+   Attach Files, Read Message History, Add Reactions*.
+5. `npm start`. Slash commands register themselves on start.
+6. `npm run preview` renders sample cards to `out/` without Discord; `npm run preview -- --ai` runs
+   the real generator once per pillar.
+
+Start with `DRY_RUN=1` for a week: the whole loop works, nothing is posted.
+
+### Platform keys
+
+- **X:** a project/app at developer.x.com with *Read and write*, then the OAuth 1.0a consumer keys and
+  an access token + secret generated for the Commuttr account. The free tier allows ~500 posts/month.
+- **LinkedIn:** an app with the *Community Management API* product, verified by the Commuttr company
+  page; a token with `w_organization_social`. It **expires after 60 days**: refresh it and update `.env`.
+- **Facebook + Instagram:** a Meta app, the Instagram account switched to Business and linked to the
+  Facebook Page, and a long-lived **Page** access token with `pages_manage_posts`,
+  `pages_read_engagement`, `instagram_basic` and `instagram_content_publish`. Instagram needs a public
+  JPEG, so on approve the bot posts a JPEG copy into the thread and hands Instagram that address.
+
+## Running it 24/7
+
+The bot holds a connection to Discord, so it needs to run all the time; it needs no public URL.
+Any always-on box works. With Docker:
+
+```
+docker build -t commuttr-socials .
+docker run -d --restart unless-stopped --env-file .env -v commuttr-socials-data:/app/data commuttr-socials
+```
+
+On Azure, an Azure Container Instance or a Container App with one replica and an Azure Files volume
+on `/app/data` does it. If the bot was down at draft time, it drafts the missed slot when it comes back
+the same day.
+
+## Layout
+
+```
+src/
+  index.ts            starts the bot and the daily schedule
+  config.ts           .env
+  db.ts               SQLite: posts, overrides, rotations
+  dates.ts            days in Africa/Johannesburg
+  data/               the Commuttr planner and the corridors the showdown rotates through
+  content/            pillars (what to post about) and the Gemini writer
+  render/             the card templates and the HTML → PNG renderer
+  discord/            bot, buttons, commands, the draft → approve engine
+  publish/            X, LinkedIn, Facebook, Instagram
+scripts/preview.ts    render cards locally
+assets/logo_mark.png  the Commuttr C
+```
