@@ -44,17 +44,20 @@ colours, and at least every other post has a photograph of a person in it. Ask f
 
 ### Photos
 
-Only real photographs, taken by people; nothing is generated. They come from two places:
+Only real photographs, taken by people; nothing is generated. They come from:
 
-1. **Your own**, in `photos/` (see `photos/README.md`). Preferred whenever one fits.
-2. **Pexels**, free to use under the Pexels licence, with `PEXELS_API_KEY` set (free at pexels.com/api).
-   The card and the Discord draft credit the photographer.
+1. **The library in `photos/`**: 42 hand-picked Pexels photos (free to use under the Pexels licence) of
+   people waiting, riding and walking on streets that pass for Cape Town, plus any of your own you add
+   (see `photos/README.md`). Works with no keys at all.
+2. **Pexels search**, optional, with `PEXELS_API_KEY` set (free at pexels.com/api), for a wider choice.
+
+The caption and the Discord draft credit the photographer.
 
 For each photo post the writer names a search ("woman waiting bus stop"), and Gemini reads the
 descriptions of the results and picks one that shows a real person, passes for Cape Town or South
 Africa (anything naming another country is out) and has no masks, protests, luxury cars or operator
-branding. If Gemini is out of quota a word-based check picks instead. A photo that has been published
-is never used again. Not happy with it? Reply "different photo".
+branding. If Gemini is out of quota a word-based check picks instead. A published photo goes to the back
+of the queue. Not happy with it? Reply "different photo".
 
 With neither source set up, the photo layouts are simply left out of the rotation.
 

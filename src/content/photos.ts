@@ -25,22 +25,29 @@ interface Candidate {
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const cacheDir = () => join(dirname(config.dbPath), 'photos');
 
-/** The founder's own photographs. A photos.json beside them may describe each: { "file.jpg": "what it shows" }. */
+/**
+ * The photo library in PHOTOS_DIR: the founder's own and the curated Pexels set. photos.json beside
+ * them describes each, either as a string or as { description, credit }.
+ */
 function ownPhotos(): Candidate[] {
   const dir = config.photos.dir;
   if (!existsSync(dir)) return [];
-  let notes: Record<string, string> = {};
+  let notes: Record<string, string | { description: string; credit?: string }> = {};
   try {
     notes = JSON.parse(readFileSync(join(dir, 'photos.json'), 'utf8'));
   } catch {}
   return readdirSync(dir)
     .filter((f) => IMAGE_EXT.has(extname(f).toLowerCase()))
-    .map((f) => ({
-      id: `own:${f}`,
-      description: notes[f] ?? f.replace(extname(f), '').replace(/[-_]+/g, ' '),
-      portrait: false, // unknown without decoding; both layouts crop with cover
-      fetch: async () => join(dir, f),
-    }));
+    .map((f) => {
+      const note = notes[f];
+      return {
+        id: `own:${f}`,
+        description: (typeof note === 'string' ? note : note?.description) ?? f.replace(extname(f), '').replace(/[-_]+/g, ' '),
+        credit: typeof note === 'object' ? note.credit : undefined,
+        portrait: false, // unknown without decoding; both layouts crop with cover
+        fetch: async () => join(dir, f),
+      };
+    });
 }
 
 interface PexelsPhoto {
@@ -99,7 +106,7 @@ Choose the ONE candidate that best fits the post, from its description. Rules, i
 3. No masks, gloves or pandemic scenes, no protests, no crime, no poverty shown as spectacle, no luxury cars, no tourists posing.
 4. No visible operator branding is mentioned (no "Golden Arrow", "MyCiTi" or "Metrorail" buses or trains by name).
 5. Prefer candid, warm, everyday moments over posed studio shots.
-"own:" candidates are the founder's own photos: prefer them when they fit.
+"own:" candidates are the curated library (already checked as suitable): prefer them when they fit.
 Answer -1 if none fits.`;
 
 const PEOPLE = /\b(man|woman|men|women|person|people|girl|boy|student|commuter|passenger|rider|friends|someone|portrait)\b/i;
@@ -111,6 +118,7 @@ const OFF = /\b(mask|gloves|protest|crime|police|luxury|tourist|wedding|gym|stud
 function pickByWords(cands: Candidate[]): Candidate | null {
   const scored = cands
     .filter((c) => !AWAY.test(c.description) && !OFF.test(c.description))
+    .sort(() => Math.random() - 0.5) // equal scores: a different photo each time
     .map((c) => ({ c, score: (c.id.startsWith('own:') ? 3 : 0) + (PEOPLE.test(c.description) ? 4 : 0) + (HOME.test(c.description) ? 2 : 0) }))
     .filter((x) => x.score >= 4)
     .sort((a, b) => b.score - a.score);
@@ -150,9 +158,9 @@ export function photosAvailable(): boolean {
 const USED_KEY = 'photos.used';
 const usedIds = (): string[] => JSON.parse(kv.get(USED_KEY) ?? '[]');
 
-/** Remembers a published post's photograph so the feed never shows it twice. */
+/** Remembers a published post's photograph so it is the last to come round again. */
 export function markPhotoUsed(card: CardSpec) {
-  if (!card.photoId || card.photoId.startsWith('own:')) return; // the founder's own can come round again
+  if (!card.photoId) return;
   kv.set(USED_KEY, JSON.stringify([card.photoId, ...usedIds().filter((id) => id !== card.photoId)].slice(0, 500)));
 }
 
@@ -160,7 +168,18 @@ export function markPhotoUsed(card: CardSpec) {
 export async function findPhoto(search: string, post: string, layout: string, avoid: string[]): Promise<Pick<CardSpec, 'photoPath' | 'photoId' | 'photoCredit'> | null> {
   const skip = new Set([...usedIds(), ...avoid]);
   const orientation = layout === 'photo' ? 'portrait' : 'landscape';
-  const own = ownPhotos().filter((c) => !skip.has(c.id));
+  const library = ownPhotos();
+  let own = library.filter((c) => !skip.has(c.id));
+  if (!own.length && library.length) {
+    // The whole library has been posted: the half used longest ago comes round again.
+    const used = usedIds();
+    const avoidSet = new Set(avoid);
+    own = library
+      .filter((c) => !avoidSet.has(c.id))
+      .sort((a, b) => used.indexOf(b.id) - used.indexOf(a.id))
+      .slice(0, Math.ceil(library.length / 2));
+  }
+  const ownIds = new Set(own.map((c) => c.id));
   const searches = [search, ...[...FALLBACK_SEARCHES].sort(() => Math.random() - 0.5).slice(0, 2)].filter(Boolean);
   for (const [i, q] of searches.entries()) {
     let cands: Candidate[] = i === 0 ? [...own] : [];
@@ -169,7 +188,7 @@ export async function findPhoto(search: string, post: string, layout: string, av
     } catch (e) {
       console.warn('photos:', (e as Error).message);
     }
-    cands = cands.filter((c) => !skip.has(c.id)).slice(0, 45);
+    cands = cands.filter((c) => ownIds.has(c.id) || !skip.has(c.id)).slice(0, 60);
     const chosen = await pick(cands, post);
     if (!chosen) continue;
     try {
