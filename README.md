@@ -69,6 +69,7 @@ honest thing instead.
 
 ## In Discord
 
+- **Type an idea in the channel** ("a post about Sunday timetables") and a draft about it starts. Say `help` there for a reminder of what the bot does.
 - **Each post gets its own thread.** The line in the channel shows its state: drafting, waiting for
   you, published, skipped.
 - **Reply in the thread** with anything ("dark theme", "shorter", "lead with the 20 minutes saved") and

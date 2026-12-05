@@ -1,10 +1,9 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { config } from '../config.ts';
 import { LAYOUTS_FOR, PALETTES, type Brief, type CardSpec, type Draft, type Layout, type Palette } from '../types.ts';
 import { attachPhoto, isPhotoLayout, photosAvailable } from './photos.ts';
 
-let client: GoogleGenAI | null = null;
-const ai = () => (client ??= new GoogleGenAI({ apiKey: config.gemini.apiKey() }));
+import { generate } from './gemini.ts';
 
 const SYSTEM = `You are the social media designer and copywriter for Commuttr, a free Cape Town public transport app at ${config.commuttr.appUrl}.
 It shows Golden Arrow bus, MyCiTi bus and Metrorail train timetables, journeys with a change, fares and service notices in one place.
@@ -210,8 +209,7 @@ export async function generateDraft(
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await ai().models.generateContent({
-        model: config.gemini.model,
+      const res = await generate({
         contents: prompt(brief, feedback, previous, recent),
         config: {
           systemInstruction: SYSTEM,

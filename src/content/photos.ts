@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { generate } from './gemini.ts';
 import { config } from '../config.ts';
 import { kv } from '../db.ts';
 import type { CardSpec, Draft } from '../types.ts';
@@ -95,8 +96,6 @@ const FALLBACK_SEARCHES = [
   'woman waiting bus stop',
 ];
 
-let client: GoogleGenAI | null = null;
-const ai = () => (client ??= new GoogleGenAI({ apiKey: config.gemini.apiKey() }));
 
 const PICK_RULES = `You pick the photograph for a Commuttr social post. Commuttr is a Cape Town public transport app.
 Choose the ONE candidate that best fits the post, from its description. Rules, in order:
@@ -137,8 +136,7 @@ async function pick(cands: Candidate[], post: string): Promise<Candidate | null>
 async function pickWithModel(cands: Candidate[], post: string): Promise<Candidate | null> {
   if (!cands.length) return null;
   const list = cands.map((c, i) => `${i}. [${c.id.split(':')[0]}] ${c.description}`).join('\n');
-  const res = await ai().models.generateContent({
-    model: config.gemini.model,
+  const res = await generate({
     contents: `POST: ${post}\n\nCANDIDATES:\n${list}`,
     config: {
       systemInstruction: PICK_RULES,

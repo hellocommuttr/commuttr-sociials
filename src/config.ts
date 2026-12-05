@@ -27,6 +27,11 @@ export const config = {
   gemini: {
     apiKey: () => req('GEMINI_API_KEY'),
     model: opt('GEMINI_MODEL', 'gemini-3.5-flash'),
+    // Tried in turn when the main model is out of free quota or overloaded.
+    fallbacks: opt('GEMINI_FALLBACK_MODELS', 'gemini-3-flash-preview,gemini-flash-latest,gemini-3.5-flash-lite')
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean),
   },
   photos: {
     // Real photographs only, never generated. Free key at pexels.com/api.

@@ -18,6 +18,10 @@ import { buttons, draftMessage, redraftButton, resultsText, retryButton, title }
 export class Engine {
   private busy = new Set<number>();
 
+  isBusy(postId: number): boolean {
+    return this.busy.has(postId);
+  }
+
   constructor(private client: Client) {}
 
   private async channel(): Promise<TextChannel> {

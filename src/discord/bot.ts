@@ -21,6 +21,12 @@ import { Engine } from './engine.ts';
 import { PILLAR_LABEL, tweakModal } from './ui.ts';
 
 const APPROVE_WORDS = /^(approve|approved|post it|ship it|publish|publish it|yes|lgtm|go)[.! ]*$/i;
+const HELP = [
+  'Type any idea here and I will draft a post about it, e.g. *"a post about the new Wynberg trains"*.',
+  'Each draft opens in its own thread: reply there with changes, or say **approve** to post it.',
+  'I also draft on my own every Monday, Wednesday and Friday at 07:00.',
+  'Commands: `/idea`, `/override`, `/queue`, `/draft-now`, `/platforms`.',
+].join('\n');
 const FRESH_NOTE = 'Start over with a completely different angle: a new hook, a new headline and the other theme.';
 
 export function createBot() {
@@ -102,13 +108,43 @@ export function createBot() {
     await engine.redraft(post.id, note);
   }
 
-  // Anything the founder types in a post's thread is feedback; "approve" / "post it" publishes.
+  // In the channel, anything the founder types is an idea for a post: it starts a draft.
+  // In a post's thread it is feedback on that draft; "approve" / "post it" publishes.
   client.on(Events.MessageCreate, async (m: Message) => {
-    if (m.author.bot || !m.channel.isThread() || !isOwner(m.author.id)) return;
-    const post = posts.byThread(m.channel.id);
-    if (!post) return;
+    if (m.author.bot) return;
     const text = m.content.trim();
     if (!text) return;
+
+    if (!m.channel.isThread()) {
+      if (m.channelId !== config.discord.channelId()) return;
+      if (!isOwner(m.author.id)) {
+        await m.reply(`Only <@${ownerId}> can ask me for posts.`).catch(() => {});
+        return;
+      }
+      if (/^(hi|hello|hey|help|\?)[.!? ]*$/i.test(text)) {
+        await m.reply(HELP).catch(() => {});
+        return;
+      }
+      try {
+        await m.react('💡').catch(() => {});
+        await m.reply('On it. The draft opens in a new thread in a minute; reply there to change it.');
+        await engine.start(today(), 'idea', { pillar: 'custom', topic: text });
+      } catch (e) {
+        console.error('channel message:', e);
+        await m.reply(`⚠️ Couldn't start that draft: ${(e as Error).message.slice(0, 1500)}`).catch(() => {});
+      }
+      return;
+    }
+
+    if (!isOwner(m.author.id)) return;
+    const post = posts.byThread(m.channel.id);
+    if (!post) return;
+    if (post.status === 'drafting' && !engine.isBusy(post.id)) {
+      // The last attempt failed and nothing is running: this note starts the next try.
+      await m.react('✏️').catch(() => {});
+      await engine.redraft(post.id, text);
+      return;
+    }
     if (post.status !== 'pending') {
       if (post.status === 'drafting') await m.reply('Still writing the next version; I’ll take this into account after it lands. Send it again then.');
       return;
