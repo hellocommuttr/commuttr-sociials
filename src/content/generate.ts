@@ -41,9 +41,17 @@ Copy fields:
 - badge: optional, at most 24 characters; empty string for none. Use rarely.
 - body: at most 140 characters; empty for bignumber, versus, rows and timeline.
 - points: 0-3 items, each at most 46 characters, for steps and phone.
-- caption: for LinkedIn, Facebook and Instagram. 2-5 short lines, ends with a call to action naming ${config.commuttr.appUrl}. No hashtags in it.
-- xCaption: for X, at most 230 characters including ${config.commuttr.appUrl}. No hashtags in it.
-- hashtags: 3-5, e.g. #CapeTown #Commuttr #CapeTownCommute.
+Reach: most people who see a post do not follow Commuttr yet, so write for a stranger scrolling past.
+- The first line is the hook: a specific, recognisable commuter moment or a surprising fact from FACTS, under 70 characters.
+  It is all most people read before "more", so it never starts with "Commuttr" or "Introducing".
+- Give people a reason to reply or share: end with one easy question about their own commute ("Which line do you ride?",
+  "What time is your first bus?") or a nudge to send it to the friend it helps ("Send this to whoever you ride the 7:10 with").
+  Never beg for likes or follows.
+- caption: for LinkedIn, Facebook and Instagram. 3-6 short lines, each on its own line with a blank line between: hook, value, the question or share nudge, then a call to action
+  naming ${config.commuttr.appUrl}. No hashtags in it.
+- xCaption: for X, at most 240 characters. Hook first, then the point, then the question. No links, web addresses or hashtags (X charges far more for a post with a link).
+- hashtags: exactly 5, most useful first: two broad local tags people browse (e.g. #CapeTown, #CapeTownLife, #WesternCape, #Mzansi),
+  two about this post (e.g. #MyCiTi, #Metrorail, #CapeTownCommute, #PublicTransport, #CapeTownTraffic), then #Commuttr.
 - altText: a plain description of the finished image for screen readers, at most 300 characters.`;
 
 const FIELDS = ['layout', 'palette', 'photoSearch', 'newPhoto', 'eyebrow', 'headline', 'badge', 'body', 'points', 'caption', 'xCaption', 'hashtags', 'altText'];
@@ -160,11 +168,11 @@ function toDraft(raw: Raw, brief: Brief, recent: CardSpec[], fresh: boolean): Dr
   };
 
   const hashtags = (raw.hashtags ?? []).map((h) => (h.startsWith('#') ? h : `#${h}`).replace(/\s+/g, '')).slice(0, 5);
-  let xCaption = raw.xCaption.trim();
-  if (!xCaption.includes(config.commuttr.appUrl)) xCaption = `${xCaption} ${config.commuttr.appUrl}`;
-  const tags = hashtags.slice(0, 2).join(' ');
-  if (xCaption.length + 1 + tags.length <= 280) xCaption = `${xCaption}\n${tags}`;
-  if (xCaption.length > 280) xCaption = `${clip(raw.xCaption.trim(), 280 - config.commuttr.appUrl.length - 2)} ${config.commuttr.appUrl}`;
+  // X charges $0.20 for a post holding a link and shows such posts to fewer people, so X posts carry none.
+  const bare = raw.xCaption.replaceAll(config.commuttr.appUrl, '').replace(/https?:\/\/\S+/g, '').replace(/[ \t]+\n/g, '\n');
+  let xCaption = clip(bare.trim(), 270);
+  const tag = hashtags[0];
+  if (tag && xCaption.length + 1 + tag.length <= 280) xCaption = `${xCaption}\n${tag}`;
 
   return {
     card,

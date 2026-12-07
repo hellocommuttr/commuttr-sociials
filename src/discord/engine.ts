@@ -30,6 +30,11 @@ export class Engine {
     return ch as TextChannel;
   }
 
+  /** A plain message in the drafts channel. */
+  async notify(content: string) {
+    await (await this.channel()).send(content);
+  }
+
   private async thread(post: Post): Promise<ThreadChannel> {
     const t = await this.client.channels.fetch(post.threadId!);
     if (!t?.isThread()) throw new Error(`Thread for post ${post.id} is gone`);

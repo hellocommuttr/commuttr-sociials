@@ -15,6 +15,7 @@ import { pillarFor } from '../content/pillars.ts';
 import { addDays, dayOfWeek, isPostDay, parseDay, pretty, today } from '../dates.ts';
 import { overrides, posts } from '../db.ts';
 import { configuredPublishers, publishers } from '../publish/index.ts';
+import { xConnectLink } from '../publish/x.ts';
 import type { Layout, Palette } from '../types.ts';
 import { commands } from './commands.ts';
 import { Engine } from './engine.ts';
@@ -123,6 +124,14 @@ export function createBot() {
       }
       if (/^(hi|hello|hey|help|\?)[.!? ]*$/i.test(text)) {
         await m.reply(HELP).catch(() => {});
+        return;
+      }
+      if (/^connect (x|twitter)[.! ]*$/i.test(text)) {
+        try {
+          await m.reply(`Open this while signed in to X as the Commuttr account, then tap **Authorize app** (the link works once, for 15 minutes):\n<${xConnectLink()}>`);
+        } catch (e) {
+          await m.reply(`⚠️ ${(e as Error).message}`).catch(() => {});
+        }
         return;
       }
       try {

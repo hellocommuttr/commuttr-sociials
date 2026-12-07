@@ -24,7 +24,7 @@ export const facebook: Publisher = {
     const t = await token();
     const form = new FormData();
     form.set('source', new Blob([new Uint8Array(input.png)], { type: 'image/png' }), 'commuttr.png');
-    form.set('message', `${input.caption}\n\n${input.hashtags.join(' ')}`);
+    form.set('message', `${input.caption}\n\n${input.hashtags.slice(0, 3).join(' ')}`);
     form.set('alt_text_custom', input.altText);
     form.set('access_token', t);
     const res = await failIfNotOk(await fetch(graph(`${opt('META_PAGE_ID')}/photos`), { method: 'POST', body: form }), 'Facebook photo');

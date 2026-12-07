@@ -107,8 +107,10 @@ Start with `DRY_RUN=1` for a week: the whole loop works, nothing is posted.
 
 ### Platform keys
 
-- **X:** a project/app at developer.x.com with *Read and write*, then the OAuth 1.0a consumer keys and
-  an access token + secret generated for the Commuttr account. The free tier allows ~500 posts/month.
+- **X:** an app at console.x.com. Under *User authentication settings* choose *Native App*, *Read and write*,
+  callback `https://<bot>/x/callback`; put its Client ID in `X_CLIENT_ID`, then type **connect x** in the Discord
+  channel and authorize. X bills per request from prepaid credits: about $0.02 a post with an image, $0.20 if the
+  post holds a link, so X posts carry none.
 - **LinkedIn:** an app with the *Community Management API* product, verified by the Commuttr company
   page; a token with `w_organization_social`. It **expires after 60 days**: refresh it and update `.env`.
 - **Facebook + Instagram:** a Meta app, the Instagram account switched to Business and linked to the
